@@ -11,15 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
         node: [20, 24, 25]
-        # Test the Node 20 native SQLite fallback on Intel macOS.
-        exclude:
-          - os: macos-latest
-            node: 20
-        include:
-          - os: macos-15-intel
-            node: 20
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
