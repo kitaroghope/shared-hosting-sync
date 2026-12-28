@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.1.11 — 28 December 2026
+
+- Use OpenSSH POSIX rename when available to replace existing SFTP files
+  atomically, including during parallel transfers.
+- Show processed, uploaded and failed counts separately in the dashboard.
+
+## 0.1.10 — 28 December 2026
+
+- Prefer built-in SQLite and make the native driver optional. This fixes
+  installation on Windows with Node.js 25 and no Visual Studio build tools.
+- Keep the existing SQLite database and the Node.js 20 fallback driver.
+
+## 0.1.9 — 28 December 2026
+
+- Stream a ZIP over SSH for large batches of small files on compatible SFTP
+  hosts. Disable it in advanced settings or with `DEVSYNC_SFTP_ZIP=false`.
+- Fall back to individual SFTP transfers when the host cannot run the ZIP
+  helper. Overlap small uploads and increase the write window for large files.
+- Support Node.js 20.19 and newer with local storage through `better-sqlite3`.
+- Update `basic-ftp` to 6.2.8 to address a directory listing parser issue.
+
 ## 0.1.8 — 18 November 2026
 
 - Recover pending files after a delayed connection-limit response, even when a

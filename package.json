@@ -1,6 +1,6 @@
 {
   "name": "shared-hosting-sync",
-  "version": "0.1.8",
+  "version": "0.1.11",
   "description": "Deploy and sync local projects to shared hosting over FTP, FTPS, or SFTP, with a CLI and local dashboard.",
   "type": "module",
   "license": "MIT",
@@ -34,7 +34,7 @@
     "devsync": "src/bin.js"
   },
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=20.19.0"
   },
   "files": [
     "src/",
@@ -49,7 +49,7 @@
   "scripts": {
     "start": "node src/cli.js",
     "release:check": "node scripts/release-check.js",
-    "test": "node test/ignore.test.js && node --test --test-timeout=60000 --test-concurrency=1 test/uploader.test.js test/upload-queue.test.js test/sync-state.test.js test/transport-ftp.test.js test/cli-deployment.test.js test/cli-onboarding.test.js test/onboarding.test.js test/ui-onboarding.test.js test/ui-deployments.test.js test/ui-sync.test.js test/reliability.test.js test/protocols.test.js test/transport-sftp.test.js test/watcher.test.js test/envResolver.test.js test/db.test.js test/secrets.test.js",
+    "test": "node test/ignore.test.js && node --test --test-concurrency=1 test/uploader.test.js test/upload-queue.test.js test/sync-state.test.js test/transport-ftp.test.js test/cli-deployment.test.js test/cli-onboarding.test.js test/onboarding.test.js test/ui-onboarding.test.js test/ui-deployments.test.js test/ui-sync.test.js test/reliability.test.js test/protocols.test.js test/transport-sftp.test.js test/watcher.test.js test/envResolver.test.js test/db.test.js test/secrets.test.js",
     "prepack": "npm test",
     "prepublishOnly": "npm test"
   },
@@ -57,11 +57,15 @@
     "access": "public"
   },
   "dependencies": {
-    "basic-ftp": "^6.2.3",
+    "basic-ftp": "^6.2.8",
     "chokidar": "^5.0.0",
     "dotenv": "^17.2.3",
     "ignore": "^7.0.12",
-    "ssh2-sftp-client": "^12.1.1"
+    "ssh2-sftp-client": "^12.1.1",
+    "yazl": "^3.3.1"
+  },
+  "optionalDependencies": {
+    "better-sqlite3": "^11.10.0"
   },
   "devDependencies": {
     "ftp-srv": "^4.6.3",

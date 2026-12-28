@@ -70,7 +70,7 @@ test('credsFromResolved produces the transport shape', () => {
 })
 
 test('validate catches bad enum/int', () => {
-  assert.equal(ENV_SCHEMA.length, 11)
+  assert.equal(ENV_SCHEMA.length, 12)
   // spot-check the int min
   const port = ENV_SCHEMA.find((s) => s.key === 'DEVSYNC_PORT')
   assert.ok(port)
@@ -141,6 +141,7 @@ test('relative SFTP key paths resolve from the selected project and replace pass
 
 test('parallel-upload defaults and limits resolve consistently', async () => {
   const { defaultsFor, validate } = await import('../src/core/envSchema.js')
+  assert.equal(defaultsFor('sftp').DEVSYNC_SFTP_ZIP, true)
   assert.equal(defaultsFor('ftp').DEVSYNC_CONCURRENCY, 3)
   assert.equal(defaultsFor('sftp').DEVSYNC_CONCURRENCY, 3)
   assert.equal(validate('DEVSYNC_CONCURRENCY', 1).ok, true)

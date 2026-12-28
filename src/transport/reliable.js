@@ -19,6 +19,8 @@ export class ReliableTransport {
 
   async connect() { await this.transaction(async () => {}); return this }
 
+  uploadWindow(item) { return this.raw?.uploadWindow?.(item) ?? 1 }
+
   async transaction(action, { retries = this.retries } = {}) {
     for (let attempt = 0; ; attempt++) {
       if (this.closed) throw new Error('Transport has been closed')

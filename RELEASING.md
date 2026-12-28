@@ -9,7 +9,7 @@ conflicting command shims and preserves the external settings directory.
 
 ## Prepare and validate
 
-Use Node.js 24 or newer. Update package.json, package-lock.json, and CHANGELOG.md
+Use Node.js 20.19 or newer. Update package.json, package-lock.json, and CHANGELOG.md
 for each version. Then run:
 
 ```sh
@@ -29,8 +29,8 @@ developer's usual global prefix. Generated files are under `artifacts/`:
 - `SHA256SUMS`
 
 The GitHub Release checks workflow runs this on Windows, Linux, and macOS with
-Node.js 24 and uploads each platform's candidate as an artifact. Require all
-three jobs to succeed before publication. A local Windows pass alone is not
+Node.js 20 and 24 and uploads each platform's candidate as an artifact. Require all
+matrix jobs to succeed before publication. A local Windows pass alone is not
 evidence of Linux/macOS compatibility.
 
 No tests, test TLS keys, fixtures, scripts, Git metadata, or runtime settings

@@ -137,7 +137,7 @@ async function credsForProject(project, { deployment = false } = {}) {
       envFile: flags['env-file'], overrides: { ...flagOverrides(), ...sessionOverrides.get(project.id) }
     })
     Object.assign(project, context.project)
-    return { ...context.creds, dryRun: context.dryRun, debounceMs: context.debounceMs, concurrency: context.concurrency }
+    return { ...context.creds, zip: context.zip, dryRun: context.dryRun, debounceMs: context.debounceMs, concurrency: context.concurrency }
   }
   const r = resolveEnv(project.id, {
     envFile: flags['env-file'], overrides: { ...flagOverrides(), ...sessionOverrides.get(project.id) }
@@ -334,6 +334,7 @@ const COMMANDS = {
       let lastPct = -1
       const r = await runPlan(p, t, {
         dryRun, concurrency: creds.concurrency,
+        zip: creds.zip, onArchive: message => console.log(C.dim('  ' + message)),
         createWorker: () => createTransport(creds, undefined, { retries: 0 }),
         onRetry: event => warn(event.connectionLimit ? `Server connection limit reached. Continuing with up to ${event.connectionLimit} upload queue(s).` : `Queue ${event.workerId}: ${event.connectionFailure ? 'connection unavailable' : event.item.rel + ' interrupted'}; returned to the pending queue.`),
         onFileResult: ({ index, total, item }) => {

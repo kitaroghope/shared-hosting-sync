@@ -1,4 +1,4 @@
-// db.js — thin node:sqlite wrapper around ~/.devsync/devsync.db
+// db.js — thin SQLite wrapper around ~/.devsync/devsync.db
 //
 // Responsibilities:
 //   - Open the DB at ~/.devsync/devsync.db with WAL + foreign keys
@@ -11,11 +11,24 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { createRequire } from 'node:module'
 import { HOME } from '../config.js'
 import { runMigrations } from './migrate.js'
 
 const DB_FILE = path.join(HOME, 'devsync.db')
+
+// Older supported Node releases need the optional native driver.
+export function connectDatabase(filename) {
+  const Builtin = process.getBuiltinModule('node:sqlite')?.DatabaseSync
+  if (Builtin) return new Builtin(filename)
+  try {
+    const Database = createRequire(import.meta.url)('better-sqlite3')
+    return new Database(filename)
+  } catch (error) {
+    if (error.code !== 'MODULE_NOT_FOUND' && !error.message.includes('Could not locate the bindings file')) throw error
+    throw new Error('SQLite unavailable. Use Node.js 24 or newer, or reinstall shared-hosting-sync with optional dependencies enabled.', { cause: error })
+  }
+}
 
 let _db = null
 
@@ -33,7 +46,7 @@ function ensureHome() {
 export function openDb() {
   if (_db) return _db
   ensureHome()
-  const db = new DatabaseSync(DB_FILE, { open: true })
+  const db = connectDatabase(DB_FILE)
   db.exec('PRAGMA busy_timeout = 5000')
   db.exec('PRAGMA journal_mode = WAL')
   db.exec('PRAGMA foreign_keys = ON')

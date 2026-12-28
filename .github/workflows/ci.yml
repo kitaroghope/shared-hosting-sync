@@ -7,21 +7,22 @@ permissions:
   contents: read
 jobs:
   release:
-    timeout-minutes: 10
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [20, 24, 25]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
-          node-version: 24
+          node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       - run: npm run release:check
       - uses: actions/upload-artifact@v4
         with:
-          name: shared-hosting-sync-${{ matrix.os }}
+          name: shared-hosting-sync-${{ matrix.os }}-node${{ matrix.node }}
           path: artifacts/

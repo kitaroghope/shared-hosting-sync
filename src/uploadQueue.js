@@ -153,33 +153,47 @@ export async function runUploadQueue(items, {
               return
             }
           }
-          onWorkerState?.({ workerId: id + 1, state: 'uploading', file: job.item.rel })
-          job.attempts++
-          onProgress?.({ phase: 'upload', item: job.item, index: done.size + failed.size, total, workerId: id + 1, workers: count, attempt: job.attempts })
-          try {
-            await upload(client, job.item)
-          } catch (error) {
-            const limited = isConnectionLimit(error)
-            if (limited || isTransient(error)) {
-              if (limited && transferFallback === undefined) {
-                stopOpening = error
-                lowerLimit(Math.max(1, activeConnections - 1))
-                transferFallback = connectionLimit
+          const batch = [job]
+          const width = client.uploadWindow?.(job.item) ?? 1
+          const lane = lanes[id]
+          while (batch.length < width && lane.length) {
+            const next = lane.at(-1)
+            if (next.item.dirs.at(-1) !== job.item.dirs.at(-1) || client.uploadWindow(next.item) < width) break
+            batch.push(lane.pop())
+          }
+          // Drain every in-flight file before retiring a failed connection.
+          const results = await Promise.allSettled(batch.map(async job => {
+            onWorkerState?.({ workerId: id + 1, state: 'uploading', file: job.item.rel })
+            job.attempts++
+            onProgress?.({ phase: 'upload', item: job.item, index: done.size + failed.size, total, workerId: id + 1, workers: count, attempt: job.attempts })
+            try {
+              await upload(client, job.item)
+            } catch (error) {
+              const limited = isConnectionLimit(error)
+              if (limited || isTransient(error)) {
+                if (limited && transferFallback === undefined) {
+                  stopOpening = error
+                  lowerLimit(Math.max(1, activeConnections - 1))
+                  transferFallback = connectionLimit
+                }
+                retired = true
+                onWorkerState?.({ workerId: id + 1, state: 'failed', file: job.item.rel })
+                recoverable ||= !limited || count > 1
+                lastError = error
+                if (job.attempts <= retries && (!limited || count > 1)) requeue(job, error, id + 1, false, limited ? transferFallback : undefined)
+                else finish(job, error, id + 1)
+                return
               }
-              retired = true
-              onWorkerState?.({ workerId: id + 1, state: 'failed', file: job.item.rel })
-              recoverable ||= !limited || count > 1
-              lastError = error
-              if (job.attempts <= retries && (!limited || count > 1)) requeue(job, error, id + 1, false, limited ? transferFallback : undefined)
-              else finish(job, error, id + 1)
+              finish(job, error, id + 1)
               return
             }
-            finish(job, error, id + 1)
-            continue
-          }
-          try { await succeeded(job.item) }
-          catch (error) { finish(job, error, id + 1); continue }
-          finish(job, null, id + 1)
+            try { await succeeded(job.item) }
+            catch (error) { finish(job, error, id + 1); return }
+            finish(job, null, id + 1)
+          }))
+          const rejected = results.find(result => result.status === 'rejected')
+          if (rejected) throw rejected.reason
+          if (retired) return
         }
       } finally {
         if (client && (!borrowed || retired)) {

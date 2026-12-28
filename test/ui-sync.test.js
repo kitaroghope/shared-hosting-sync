@@ -65,6 +65,16 @@ test('dashboard shows saved baseline and up-to-date status and disables scanning
   assert.equal(ctx.elements.get('#scanServer').disabled, true)
 })
 
+test('completed progress distinguishes failed files from uploads', async t => {
+  const ctx = harness(t)
+  await ctx.panel.open(7, { values: {}, errors: {} })
+  ctx.panel.render({ ...ctx.idle, kind: 'sync', phase: 'complete', state: 'error',
+    lastError: 'long temporary path', progress: { current: 7000, total: 7000 },
+    result: { uploaded: 6995, failedCount: 5, failed: [{ rel: 'a', error: 'rename failed' }], bytes: 12 } })
+  assert.match(ctx.elements.get('#operationStatus').textContent, /6995 uploaded, 5 failed/)
+  assert.match(ctx.elements.get('#progressText').textContent, /7000 \/ 7000 files processed/)
+})
+
 test('dashboard renders queue health and completion-based progress', async t => {
   const ctx = harness(t)
   await ctx.panel.open(7, { values: { DEVSYNC_CONCURRENCY: 3 }, errors: {} })

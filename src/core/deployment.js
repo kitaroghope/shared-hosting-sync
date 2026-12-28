@@ -17,6 +17,7 @@ export function resolveDeployment(project, options = {}) {
     project: target,
     matcher: buildMatcher(target.localPath),
     creds: credsFromResolved(resolved.values),
+    zip: resolved.values.DEVSYNC_TRANSPORT === 'sftp' && ['true', '1', true, 1].includes(resolved.values.DEVSYNC_SFTP_ZIP),
     dryRun: ['true', '1', true].includes(resolved.values.DEVSYNC_DRY_RUN),
     concurrency: Number(resolved.values.DEVSYNC_CONCURRENCY),
     debounceMs: Number(resolved.values.DEVSYNC_DEBOUNCE_MS),

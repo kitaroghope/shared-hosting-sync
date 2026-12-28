@@ -83,6 +83,13 @@ export const ENV_SCHEMA = [
     help: 'Plan and report without uploading.'
   },
   {
+    key: 'DEVSYNC_SFTP_ZIP',
+    type: 'bool',
+    default: true,
+    label: 'SFTP ZIP uploads',
+    help: 'Bundle large batches of small files when SSH commands and Python 3 are available.'
+  },
+  {
     key: 'DEVSYNC_CONCURRENCY',
     type: 'int',
     default: 3,

@@ -6,7 +6,7 @@ choose a local folder and a server destination, then deploy or keep files in syn
 Use the terminal or a local browser dashboard. Both interfaces control the same
 projects, settings, and deployment operations.
 
-> Requires Node.js 24 or newer.
+> Requires Node.js 20.19 or newer.
 
 The package name is **shared-hosting-sync**. Run it as `shared-hosting-sync` or
 use the shorter `devsync` alias shown in examples below. Both commands run the
@@ -24,6 +24,7 @@ on your machine without requiring Git or a deployment agent on the server.
 - Save multiple projects with separate hosting details and destinations.
 - Preview uploads before changing server files.
 - Deploy once, sync changed files, or watch local changes.
+- Speed up first deployments with automatic [ZIP uploads over SSH](#zip-uploads-over-ssh).
 - Exclude local dependencies, secrets, and development files.
 
 The host must support the application you upload. Static build output and PHP
@@ -32,16 +33,20 @@ runtime supported by the hosting provider.
 
 ## Installation
 
-Requires **Node.js 24 or newer** and npm. Hosting credentials and access to the
+Requires **Node.js 20.19 or newer** and npm. Hosting credentials and access to the
 destination folder are also required.
 
 Install globally:
 
 ```sh
-npm install -g shared-hosting-sync
+npm install -g shared-hosting-sync@latest
 shared-hosting-sync --version
 shared-hosting-sync ui
 ```
+
+To upgrade, stop any running Watch or dashboard session, run the same install
+command, then reopen the dashboard. Both command names use the same saved
+projects. Run `devsync --version` to check which version is active.
 
 Alternatively, run `npm run release:check` from the checkout and install the resulting
 archive. Replace `<version>` with its actual version:
@@ -58,8 +63,15 @@ npm link
 devsync help
 ```
 
-The SQLite database is built into Node.js; a separate database server or SQLite
-installation is not required. The dashboard stays on this computer.
+DevSync uses Node's built-in SQLite when available. On Node.js 24 and 25,
+you can skip optional native modules and their build tools entirely:
+
+```sh
+npm install -g shared-hosting-sync@latest --omit=optional
+```
+
+On Node.js 20, use the standard install command. That runtime needs the optional
+`better-sqlite3` driver. Both drivers use the same saved projects and sync records.
 
 If you installed or linked an earlier development version named `devsync`, remove
 that global package before installing `shared-hosting-sync` to avoid a command
@@ -75,6 +87,17 @@ in `~/.devsync/` (or your configured `DEVSYNC_HOME`). To back up the settings,
 stop DevSync and copy that directory somewhere private. Keep the database and
 `master.key` together so saved credentials can be restored.
 
+## First deployment to an empty folder
+
+1. Open `devsync ui`, choose the folder containing your deployable files, and
+   connect to your hosting account. Choose **SFTP** if your host supports it.
+2. Select the empty destination folder. Choose **Preview uploads** and check
+   that the file list contains only what you want to publish.
+3. Choose **Deploy all files**. For large SFTP batches, the activity log shows
+   whether DevSync streams a ZIP or uses individual uploads.
+4. Use **Sync changes** for later updates. If a transfer stops midway, Sync
+   skips files already recorded as uploaded and retries pending files.
+
 ## First sync for an existing site
 
 1. Choose **Scan server / Initial sync** and confirm. DevSync lists the destination
@@ -85,6 +108,28 @@ stop DevSync and copy that directory somewhere private. Keep the database and
 3. For everyday updates, use **Sync changes** directly. It uses saved records and
    only queues new or changed files. For an empty destination, skip the scan and
    use **Sync changes** or **Deploy all files**.
+
+## ZIP uploads over SSH
+
+For a first deployment to an empty site, choose **Deploy all files**. SFTP
+Deploy and Sync automatically bundle 100 or more pending files of 32 KiB or
+less into one ZIP. DevSync includes only files selected by the upload plan.
+The ZIP is limited to 20,000 files and 64 MiB of original content per run.
+Larger files and remaining items use the regular queues.
+
+The host needs SSH command access and Python 3 with ZIP support. DevSync
+checks that the SSH shell sees the same destination using a temporary SFTP
+marker. If that check fails, it uses individual SFTP uploads. To disable the
+probe and ZIP transfer, choose **Individual uploads only** under **SSH key and
+advanced settings** or set `DEVSYNC_SFTP_ZIP=false` in the project environment.
+Watch, previews, server scans, FTP and FTPS keep their existing behavior.
+
+DevSync streams the ZIP through SSH to a server temporary file. The helper
+checks the ZIP before replacing files individually using temporary names.
+It preserves unrelated files. This is not a site-wide transaction. A failed
+entry is reported separately. If SSH disconnects before confirmation, check
+the destination and repeat the deployment. DevSync won't mark an
+unconfirmed batch as synced.
 
 ## Parallel uploads
 
@@ -113,6 +158,18 @@ are supported; choose 1 for restrictive hosting accounts. Small batches open onl
 as many connections as needed, and previews or unchanged syncs open none.
 Stopping Watch finishes the current upload batch, including bounded retries,
 then closes its connections. Progress counts completed files, never retry attempts.
+
+Each SFTP connection can send up to 64 chunks of 32 KiB (2 MiB total) before
+waiting for acknowledgements. This helps large files on high-latency links.
+Increasing **Parallel uploads** lets more files transfer at once. It won't
+speed up a single file. For frequent edits, use Watch or Sync changes to
+skip unchanged files.
+
+For individual uploads, once a folder is ready, each SFTP connection can send up to 16 files of
+32 KiB or less at once within that folder. The default three connections
+can therefore handle up to 48 small files at a time. Each file still has
+its own temporary upload, rename, and success record. No remote shell or
+archive extraction is required.
 
 ## Start from a project folder
 
@@ -254,6 +311,8 @@ Blank values count as missing. devsync does not rewrite your application's `.env
 | `DEVSYNC_USERNAME` | Hosting account username | Ask during setup |
 | `DEVSYNC_PASSWORD` | Hosting password | Ask unless valid SFTP key authentication is configured |
 | `DEVSYNC_PRIVATE_KEY` | Optional local SSH private key path, SFTP only | Use password authentication |
+| `DEVSYNC_SFTP_ZIP` | Automatically bundle 100 or more small files for SFTP Deploy and Sync | `true` |
+| `DEVSYNC_CONCURRENCY` | Number of upload connections for individual files, from 1 to 8 | `3` |
 | `DEVSYNC_REMOTE_PATH` | Destination folder visible to the hosting account | Browse/select during setup; never silently choose `/` |
 
 Use the server folder as shown through your FTP account. For some accounts the

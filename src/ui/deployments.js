@@ -99,7 +99,12 @@ export class DeploymentPanel {
     if (activity.kind === 'scan' && activity.state === 'success') text = `Server scan complete. ${activity.result?.matched || 0} files matched; ${activity.plan?.uploadCount || 0} new or changed. Use Sync changes to upload them.`
     if (activity.state === 'stopped') text = 'Watching stopped. No further saves will be uploaded.'
     if (activity.externalOperation) text = 'An operation is running in another CLI or dashboard. Stop it there or wait for it to finish.'
-    if (activity.lastError) text = `${activity.watching && !activity.stopping ? 'Watching is still active; the last sync failed. ' : ''}${activity.lastError} Check the connection and server folder permissions, then retry.`
+    if (activity.lastError) {
+      const summary = activity.result?.failedCount && activity.phase !== 'error'
+        ? `${activity.result.uploaded} uploaded, ${activity.result.failedCount} failed. Review Files needing attention below, then retry with Sync changes.`
+        : activity.lastError
+      text = (activity.watching && !activity.stopping ? 'Watching is still active. ' : '') + summary
+    }
     if (!this.configured && !busy) text = 'Complete project setup before previewing or uploading.'
     if (status.textContent !== text) status.textContent = text
     status.className = `notice ${activity.lastError ? 'error' : activity.state === 'success' || activity.state === 'watching' || activity.state === 'stopped' ? 'success' : 'info'}`
@@ -107,7 +112,7 @@ export class DeploymentPanel {
     const meter = document.querySelector('#uploadProgress')
     meter.max = Math.max(1, progress?.total || 0)
     meter.value = progress?.current || 0
-    document.querySelector('#progressText').textContent = progress ? `${progress.current} / ${progress.total} files${progress.file ? ' · ' + progress.file : ''}${progress.bytes ? ' · ' + bytes(progress.bytes) : ''}` : ''
+    document.querySelector('#progressText').textContent = progress ? `${progress.current} / ${progress.total} files processed${progress.file ? ' · ' + progress.file : ''}${progress.bytes ? ' · ' + bytes(progress.bytes) : ''}` : ''
     const baseline = activity.baseline
     document.querySelector('#syncBaseline').textContent = baseline?.ready
       ? `${baseline.trackedFiles} files tracked for this source and destination. Sync changes uses these records.${baseline.scannedAt ? ' Last server scan: ' + new Date(baseline.scannedAt).toLocaleString() + '.' : ''}`

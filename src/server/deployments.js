@@ -207,6 +207,10 @@ export class DeploymentService {
     })
     this.plan(record, plan)
     const result = await runPlan(plan, record.transport, {
+      zip: context.zip, onArchive: message => {
+        this.log(record, message)
+        this.progress(record, { phase: 'upload', index: 0, total: plan.uploads.length, item: { rel: message } })
+      },
       dryRun: record.view.dryRun, createWorker, concurrency: context.concurrency,
       onWorkerState: event => this.workerState(record, event),
       onRetry: event => this.log(record, event.connectionLimit ? `Server connection limit reached. Continuing with up to ${event.connectionLimit} upload queue(s).` : `Queue ${event.workerId}: ${event.connectionFailure ? 'connection unavailable' : event.item.rel + ' interrupted'}; returned to the pending queue.`, 'warning'),

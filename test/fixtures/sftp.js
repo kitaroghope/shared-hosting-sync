@@ -5,7 +5,7 @@ import path from 'node:path'
 import ssh2 from 'ssh2'
 const { Server, utils } = ssh2
 
-export async function startSftpFixture() {
+export async function startSftpFixture({ exec } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'devsync-sftp-'))
   const clients = new Set()
   const key = utils.generateKeyPairSync('ed25519').private
@@ -14,7 +14,9 @@ export async function startSftpFixture() {
     client.on('error', () => {})
     client.on('close', () => clients.delete(client))
     client.on('authentication', (ctx) => ctx.method === 'password' && ctx.username === 'tester' && ctx.password === 'test-only' ? ctx.accept() : ctx.reject())
-    client.on('ready', () => client.on('session', (accept) => accept().on('sftp', (acceptSftp) => {
+    client.on('ready', () => client.on('session', (accept) => accept()
+      .on('exec', (allow, reject, info) => exec ? exec(allow(), info.command, root) : reject())
+      .on('sftp', (acceptSftp) => {
       const sftp = acceptSftp(), handles = new Map()
       let counter = 0
       const local = (remote) => {

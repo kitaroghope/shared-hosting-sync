@@ -122,7 +122,7 @@ export async function buildPlan(project, matcher, transport, { force = false, re
     comparedBytes += localStat.size
   }
 
-  return { uploads, skipped, excluded, excludedCount, totalFiles: files.length, comparedBytes, syncScope: scope, matches }
+  return { remoteRoot: root, uploads, skipped, excluded, excludedCount, totalFiles: files.length, comparedBytes, syncScope: scope, matches }
 }
 
 /** Scan server content without uploading; only confirmed matches become the baseline. */
@@ -168,6 +168,9 @@ async function uploadAttempt(transport, item) {
     tmp = path.posix.join(path.posix.dirname(item.remote), randomUUID() + TMP_SUFFIX)
     temporaryPaths.set(item, tmp)
   }
+  if (transport.uploadSmall && transport.uploadWindow(item) > 1) {
+    return transport.uploadSmall(item.abs, tmp, item.remote)
+  }
   try {
     await transport.put(item.abs, tmp)
     await transport.rename(tmp, item.remote)
@@ -177,15 +180,75 @@ async function uploadAttempt(transport, item) {
   }
 }
 
-export async function runPlan(plan, transport, { dryRun = false, onProgress, onFileResult, createWorker, concurrency = 3, retries = 2, retryDelayMs = 250, onRetry, onWorkerState } = {}) {
+function archiveCandidates(plan) {
+  const items = []
+  let bytes = 0
+  for (const item of plan.uploads) {
+    if (item.bytes > 32768 || bytes + item.bytes > 64 * 1024 * 1024) continue
+    if (item.remote !== path.posix.join(plan.remoteRoot, item.rel) ||
+        item.rel.split('/').some(part => !part || part === '.' || part === '..') ||
+        /[\\\x00-\x1f\x7f]|^[A-Za-z]:/.test(item.rel)) continue
+    items.push(item)
+    bytes += item.bytes
+    if (items.length === 20000) break
+  }
+  return items
+}
+
+export async function runPlan(plan, transport, { dryRun = false, onProgress, onFileResult, createWorker, concurrency = 3, retries = 2, retryDelayMs = 250, onRetry, onWorkerState, zip = false, onArchive } = {}) {
   const record = !dryRun && plan.syncScope && plan.uploads.length
     ? (await import('./core/syncState.js')).recordUploadedFile : null
   if (!dryRun && createWorker) {
-    return runUploadQueue(plan.uploads, {
-      transport, createWorker, concurrency, retries, retryDelayMs, onProgress, onFileResult, onRetry, onWorkerState,
+    const queue = (items, worker, options = {}) => runUploadQueue(items, {
+      transport: worker, createWorker, concurrency, retries, retryDelayMs, onProgress, onFileResult, onRetry, onWorkerState, ...options,
       upload: (client, item) => uploadOne(client, item, { retries: 0 }),
       succeeded: item => record?.(plan.syncScope, item)
     })
+    const batch = zip && plan.remoteRoot ? archiveCandidates(plan) : []
+    if (batch.length < 100) return queue(plan.uploads, transport)
+    let worker = transport
+    if (!worker) {
+      try { worker = await createWorker({ workerId: 1 }) }
+      catch (error) {
+        // Give the queue the original login result for its normal retry policy.
+        let first = true
+        return queue(plan.uploads, null, { createWorker: async options => {
+          if (first) { first = false; throw error }
+          return createWorker(options)
+        } })
+      }
+    }
+    try {
+      const adapter = worker.raw ?? worker
+      const errors = await adapter.uploadArchive?.(plan.remoteRoot, batch, onArchive)
+      if (!errors) {
+        onArchive?.('SSH ZIP unavailable. Using individual SFTP uploads.')
+        return await queue(plan.uploads, worker)
+      }
+      const done = [], failed = [], archived = new Set(batch)
+      const total = plan.uploads.length
+      let bytes = 0
+      for (const [index, item] of batch.entries()) {
+        let error
+        try {
+          if (errors.has(index)) throw new Error('Could not publish ZIP entry on server')
+          record?.(plan.syncScope, item)
+          done.push({ rel: item.rel, bytes: item.bytes })
+          bytes += item.bytes
+        } catch (err) {
+          error = err.message
+          failed.push({ rel: item.rel, error, retryable: false })
+        }
+        onFileResult?.({ item, index, total, workerId: 1, bytes, success: !error, error, dryRun: false })
+      }
+      const rest = await queue(plan.uploads.filter(item => !archived.has(item)), worker, {
+        onProgress: event => onProgress?.({ ...event, total, index: batch.length + event.index }),
+        onFileResult: event => onFileResult?.({ ...event, total, index: batch.length + event.index, bytes: bytes + event.bytes })
+      })
+      return { ...rest, done: done.concat(rest.done), failed: failed.concat(rest.failed), bytes: bytes + rest.bytes }
+    } finally {
+      if (!transport && !worker.closed) await worker.close()
+    }
   }
   const done = []
   const failed = []

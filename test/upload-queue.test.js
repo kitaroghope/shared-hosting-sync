@@ -7,6 +7,11 @@ import { ReliableTransport } from '../src/transport/reliable.js'
 
 const jobs = (sizes = [8, 7, 6, 5, 4, 3]) => sizes.map((bytes, i) => ({ rel: `file-${i}`, bytes, remote: `/site/file-${i}`, dirs: ['/site'] }))
 const lost = () => Object.assign(new Error('connection lost'), { code: 'ECONNRESET' })
+function deferred() {
+  let resolve, reject
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no })
+  return { promise, resolve, reject }
+}
 function factory() {
   const clients = []
   return { clients, createWorker: async ({ workerId }) => {
@@ -15,6 +20,27 @@ function factory() {
     return client
   } }
 }
+
+test('a pipelined worker drains outstanding files and retries only interrupted uploads', async () => {
+  let opened = 0, active = 0
+  const attempts = [], closed = []
+  const result = await runUploadQueue(jobs([1, 1, 1, 1]), {
+    concurrency: 1, retryDelayMs: 0,
+    createWorker: async () => ({
+      id: ++opened, uploadWindow: () => 3, close: async () => { closed.push(active) }
+    }),
+    upload: async (client, item) => {
+      attempts.push(item.rel)
+      if (client.id === 1 && item.rel === 'file-1') throw lost()
+      active++
+      await delay(5)
+      active--
+    }
+  })
+  assert.deepEqual(closed, [0, 0])
+  assert.equal(result.done.length, 4)
+  assert.deepEqual(attempts.sort(), ['file-0', 'file-1', 'file-1', 'file-2', 'file-3'])
+})
 
 test('three independent workers balance bytes and report completed files exactly once', async () => {
   const pool = factory(), totals = new Map(), inUse = new Set(), progress = []
@@ -182,7 +208,7 @@ test('a sync-record error does not retry a completed remote upload', async () =>
 for (const limit of [1, 2]) {
   test(`an explicit ${limit}-connection cap stops further probes and healthy workers drain the batch`, async () => {
     let attempts = 0, active = 0, simultaneousLogins = 0
-    const { promise: limitReached, resolve: releaseUploads } = Promise.withResolvers()
+    const { promise: limitReached, resolve: releaseUploads } = deferred()
     const result = await runUploadQueue(jobs(), {
       concurrency: 8,
       createWorker: async () => {
@@ -265,7 +291,7 @@ test('retry rounds reuse the idle watch connection instead of opening an extra s
 })
 
 test('a delayed login limit recovers pending work after the healthy worker closes', async () => {
-  const { promise: closed, resolve: closeFirst } = Promise.withResolvers()
+  const { promise: closed, resolve: closeFirst } = deferred()
   let attempts = 0
   const result = await runUploadQueue(jobs([2, 1]), {
     concurrency: 2, retryDelayMs: 1,
@@ -285,7 +311,7 @@ test('a delayed login limit recovers pending work after the healthy worker close
 })
 
 test('a transfer-time connection limit reduces concurrency instead of repeating the same width', async () => {
-  const release = Promise.withResolvers()
+  const release = deferred()
   let opened = 0
   const starts = []
   const result = await runUploadQueue(jobs([3, 2, 1]), {

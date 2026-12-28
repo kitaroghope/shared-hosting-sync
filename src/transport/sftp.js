@@ -1,9 +1,10 @@
 import fs from 'node:fs'
+import { promisify } from 'node:util'
 import SftpClient from 'ssh2-sftp-client'
 import { hashSink } from '../checksum.js'
 import { finished } from 'node:stream/promises'
 
-/** SFTP adapter. Parallel-friendly — ftp() does not have the FTP serialisation limit. */
+/** SFTP adapter with a bounded window for single-chunk uploads. */
 export class SftpTransport {
   constructor(creds) {
     this.creds = creds
@@ -85,14 +86,68 @@ export class SftpTransport {
   }
 
   async put(localPath, remotePath) {
+    // Keep up to 2 MiB in flight per connection without increasing packet size.
     await this.client.fastPut(localPath, remotePath, {
-      concurrency: 4,
-      chunkSize: 32768
+      concurrency: 64,
+      chunkSize: 32 * 1024
     })
   }
 
+  async uploadArchive(root, items, notify) {
+    const { uploadArchive } = await import('./archive.js')
+    return uploadArchive(this, root, items, notify)
+  }
+
+  uploadWindow(item) {
+    // Let the first file prepare the folder before sharing the channel.
+    const parent = item.dirs.at(-1)
+    return item.bytes <= 32768 && (!parent || this.preparedDirs.has(parent)) ? 16 : 1
+  }
+
+  async request(method, ...args) {
+    // ssh2 multiplexes requests by ID. The high-level client attaches shared
+    // error listeners for each call, which can mix up concurrent failures.
+    const channel = this.client?.sftp
+    if (!channel || channel.outgoing.state !== 'open') throw new Error('SFTP connection closed')
+    try {
+      return await promisify(channel[method]).call(channel, ...args)
+    } catch (error) {
+      if (error.message === 'No response from server') throw new Error('SFTP connection lost', { cause: error })
+      throw error
+    }
+  }
+
+  async uploadSmall(local, tmp, destination) {
+    try {
+      await this.request('fastPut', local, tmp, { concurrency: 1, chunkSize: 32768 })
+      await this.rename(tmp, destination)
+    } catch (error) {
+      await this.request('unlink', tmp).catch(() => {})
+      throw error
+    }
+  }
+
   async rename(from, to) {
-    await this.client.rename(from, to)
+    // Standard SFTP v3 rename can refuse existing destinations. Never unlink
+    // the live file to make room, even if the server refuses replacement.
+    const channel = this.client?.sftp
+    try {
+      if (channel?._extensions?.['posix-rename@openssh.com'] === '1') {
+        try { return await this.request('ext_openssh_rename', from, to) }
+        catch (error) {
+          if (error.code !== 8) throw error // SSH_FX_OP_UNSUPPORTED only
+        }
+      }
+      await this.request('rename', from, to)
+    } catch (error) {
+      if (error.code !== 4 && error.code !== 3) throw error
+      const target = await this.request('lstat', to).catch(() => null)
+      const message = target?.isDirectory() ? 'The destination is a directory.'
+        : error.code === 3 ? 'Permission denied while renaming the uploaded file.'
+        : target ? 'The server refused to replace the existing file. Check ownership and overwrite permissions.'
+        : 'The server refused the final rename. Check folder permissions and storage limits.'
+      throw Object.assign(new Error(message, { cause: error }), { code: error.code })
+    }
   }
 
   async delete(remotePath) {

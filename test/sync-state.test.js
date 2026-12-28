@@ -4,13 +4,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
-import { DatabaseSync } from 'node:sqlite'
 import { createMockTransport } from './fixtures/mock-transport.js'
 
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'devsync-sync-state-'))
 process.env.DEVSYNC_HOME = path.join(temp, 'vault')
 const { createProject, deleteProject } = await import('../src/core/projects.js')
-const { closeDb, openDb } = await import('../src/core/db.js')
+const { closeDb, openDb, connectDatabase } = await import('../src/core/db.js')
 const { syncScope, syncStatus, readSyncFiles } = await import('../src/core/syncState.js')
 const { buildPlan, runPlan, scanServer } = await import('../src/uploader.js')
 const { buildMatcher } = await import('../src/ignore.js')
@@ -151,7 +150,7 @@ test('watch cycles use the same persisted baseline and only upload changed local
 })
 
 test('version 2 databases migrate without losing saved projects', () => {
-  const db = new DatabaseSync(':memory:')
+  const db = connectDatabase(':memory:')
   db.exec(fs.readFileSync(new URL('../src/core/migrations/001_init.sql', import.meta.url), 'utf8'))
   db.exec(fs.readFileSync(new URL('../src/core/migrations/002_operation_locks.sql', import.meta.url), 'utf8'))
   db.exec("UPDATE schema_meta SET value = '2' WHERE key = 'version'")
