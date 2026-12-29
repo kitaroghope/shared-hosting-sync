@@ -86,5 +86,5 @@ Projects onboarded in the UI must immediately work through the CLI and vice vers
 
 The CLI setup path is implemented. Resolution reads `.env` and legacy `.devsync.env`
 from the selected project folder; explicit files and command options are supported.
-UI onboarding and deployment controls are implemented. See PHASES.md for
+UI onboarding and deployment controls are implemented. See PHASES.md in this folder for
 implementation milestones and remaining reliability work.

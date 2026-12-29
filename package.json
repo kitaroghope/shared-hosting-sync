@@ -42,9 +42,7 @@
     "README.md",
     "LICENSE",
     "CHANGELOG.md",
-    "RELEASING.md",
-    "PHASES.md",
-    "PRODUCT.md"
+    "docs/"
   ],
   "scripts": {
     "start": "node src/cli.js",

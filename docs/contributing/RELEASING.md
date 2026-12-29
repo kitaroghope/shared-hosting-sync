@@ -9,7 +9,7 @@ conflicting command shims and preserves the external settings directory.
 
 ## Prepare and validate
 
-Use Node.js 20.19 or newer. Update package.json, package-lock.json, and CHANGELOG.md
+Use Node.js 20.19 or newer. Update package.json, package-lock.json, and ../../CHANGELOG.md
 for each version. Then run:
 
 ```sh

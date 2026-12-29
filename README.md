@@ -491,7 +491,7 @@ tarball file list, installs it into a disposable global prefix, and exercises bo
 command names, onboarding, FTP deploy/sync, and dashboard assets from another
 directory. It writes a tarball, manifest, and SHA-256 checksum to `artifacts/`.
 Tests, fixtures, development scripts, local state, and credentials are excluded
-from the published package. See [RELEASING.md](RELEASING.md) for the release process.
+from the published package. See [the release guide](docs/contributing/RELEASING.md) for the release process.
 
 ## Buy me a coffee ☕
 

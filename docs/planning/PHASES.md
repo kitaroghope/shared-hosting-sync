@@ -134,7 +134,7 @@ Production-host checks and cross-platform installation remain release work.
 - A Node.js 24 workflow runs release checks on Windows, Linux, and macOS. Generated
   tarballs, manifests, and SHA-256 checksums are saved as CI artifacts.
 - Publication requires maintainer authentication, all platform checks, and
-  registry acceptance. Registry installation confirms publication; see RELEASING.md
+  registry acceptance. Registry installation confirms publication; see ../contributing/RELEASING.md
   for the verification steps.
 
 Published [shared-hosting-sync@0.1.0](https://www.npmjs.com/package/shared-hosting-sync/v/0.1.0)

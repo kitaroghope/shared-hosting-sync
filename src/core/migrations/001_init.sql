@@ -1,5 +1,5 @@
 -- 001_init.sql — initial devsync v2 schema.
--- Mirrors DB-SCHEMA.md §"The proposed schema" (5 tables, 4 indexes).
+-- Mirrors docs/reference/DB-SCHEMA.md §"The proposed schema" (5 tables, 4 indexes).
 
 CREATE TABLE schema_meta (
   key   TEXT PRIMARY KEY,
